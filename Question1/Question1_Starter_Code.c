@@ -1,17 +1,3 @@
-/*
- * Assessment 2 - Question 1 starter code
- *
- * This program reads one 8-bit grayscale PGM image, applies a 3 x 3 mean
- * filter to pixels that have a complete neighbourhood, and writes a PGM
- * output image.
- *
- * Students will extend this program to:
- *   A. Process border pixels using zero padding.
- *   B. Process all 24 input images using a loop and dynamically allocated
- *      image buffers.
- *
- * Update INPUT_FILE and OUTPUT_FILE if the supplied image names differ.
- */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,11 +10,6 @@
 
 #define INPUT_FILE  "input_images/image0.pgm"
 #define OUTPUT_FILE "output_images/image0.pgm"
-
-/* Fixed-size buffers are used in this starter version.
-   Part B requires replacing these with dynamic allocations. */
-static unsigned char input_image[MAX_PIXELS];
-static unsigned char output_image[MAX_PIXELS];
 
 static int read_pgm_token(FILE *file, char *token, size_t token_size)
 {
@@ -76,12 +57,14 @@ static int read_pgm_token(FILE *file, char *token, size_t token_size)
     return 1;
 }
 
-static int read_image(const char *filename, int *width, int *height)
+
+static int read_image(const char* filename, int* width, int* height,
+        unsigned char** input_image)
 {
-    FILE *file = fopen(filename, "rb");
+    FILE* file = fopen(filename, "rb");
     char token[64];
     int max_value;
-    int pixel_count;
+    size_t pixel_count;
 
     if (file == NULL) {
         fprintf(stderr, "Could not open input file: %s\n", filename);
@@ -90,8 +73,6 @@ static int read_image(const char *filename, int *width, int *height)
 
     if (!read_pgm_token(file, token, sizeof(token)) ||
         (strcmp(token, "P2") != 0 && strcmp(token, "P5") != 0)) {
-        fprintf(stderr, "Unsupported image format in %s (expected P2 or P5 PGM).\n",
-                filename);
         fclose(file);
         return 0;
     }
@@ -118,29 +99,35 @@ static int read_image(const char *filename, int *width, int *height)
         max_value = atoi(token);
 
         if (*width <= 0 || *height <= 0 ||
-            *width > MAX_WIDTH || *height > MAX_HEIGHT ||
             max_value <= 0 || max_value > 255) {
-            fprintf(stderr, "Image dimensions or pixel range are not supported: %s\n",
-                    filename);
             fclose(file);
             return 0;
         }
 
-        pixel_count = (*width) * (*height);
+        pixel_count = (size_t)(*width) * (size_t)(*height);
+
+        *input_image = malloc(pixel_count);
+
+        if (*input_image == NULL) {
+            fclose(file);
+            return 0;
+        }
 
         if (is_ascii_pgm) {
-            for (int i = 0; i < pixel_count; i++) {
+            for (size_t i = 0; i < pixel_count; i++) {
                 if (!read_pgm_token(file, token, sizeof(token))) {
-                    fprintf(stderr, "Unexpected end of image data: %s\n", filename);
+                    free(*input_image);
+                    *input_image = NULL;
                     fclose(file);
                     return 0;
                 }
-                input_image[i] = (unsigned char)atoi(token);
+                (*input_image)[i] = (unsigned char)atoi(token);
             }
-        } else {
-            if (fread(input_image, sizeof(unsigned char),
-                      (size_t)pixel_count, file) != (size_t)pixel_count) {
-                fprintf(stderr, "Could not read all image data: %s\n", filename);
+        }
+        else {
+            if (fread(*input_image, 1, pixel_count, file) != pixel_count) {
+                free(*input_image);
+                *input_image = NULL;
                 fclose(file);
                 return 0;
             }
@@ -151,7 +138,8 @@ static int read_image(const char *filename, int *width, int *height)
     return 1;
 }
 
-static int write_image(const char *filename, int width, int height)
+static int write_image(const char* filename, int width, int height,
+        unsigned char* output_image)
 {
     FILE *file = fopen(filename, "w");
 
@@ -174,9 +162,9 @@ static int write_image(const char *filename, int width, int height)
     return 1;
 }
 
-/* Starter implementation: only process pixels with a complete 3 x 3
-   neighbourhood. Students will update this function for Question 1A. */
-static void smooth_image(int width, int height)
+static void smooth_image(int width, int height,
+    unsigned char* input_image,
+    unsigned char* output_image)
 {
     int row;
     int col;
@@ -207,20 +195,45 @@ static void smooth_image(int width, int height)
 
 int main(void)
 {
+    int i;
     int width;
     int height;
+    char input_file[100];
+    char output_file[100];
+    unsigned char* input_image = NULL;
+    unsigned char* output_image = NULL;
 
-    if (!read_image(INPUT_FILE, &width, &height)) {
-        return EXIT_FAILURE;
+    for (i = 0; i < 24; i++) {
+        sprintf(input_file, "input_images/a%d.pgm", i);
+        sprintf(output_file, "output_images/a%d.pgm", i);
+
+        if (!read_image(input_file, &width, &height, &input_image)) {
+            return EXIT_FAILURE;
+        }
+
+        output_image = malloc((size_t)width * height);
+
+        if (output_image == NULL) {
+            free(input_image);
+            return EXIT_FAILURE;
+        }
+
+        smooth_image(width, height, input_image, output_image);
+
+        if (!write_image(output_file, width, height, output_image)) {
+            free(input_image);
+            free(output_image);
+            return EXIT_FAILURE;
+        }
+
+        printf("Processed %s and wrote %s (%d x %d).\n",
+            input_file, output_file, width, height);
+
+        free(input_image);
+        free(output_image);
+        input_image = NULL;
+        output_image = NULL;
     }
 
-    smooth_image(width, height);
-
-    if (!write_image(OUTPUT_FILE, width, height)) {
-        return EXIT_FAILURE;
-    }
-
-    printf("Processed %s and wrote %s (%d x %d).\n",
-           INPUT_FILE, OUTPUT_FILE, width, height);
     return EXIT_SUCCESS;
 }
