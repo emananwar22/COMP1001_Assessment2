@@ -124,27 +124,67 @@ float q3(const float *A, const float *B, int N)
 }
 
 /* TODO Q2A: Replace the scalar loop with SIMD operations and a scalar tail. */
-void q1_vec(const float *A, const float *B, float *C, int N)
+void q1_vec(const float* A, const float* B, float* C, int N)
 {
-    for (int i = 0; i < N; i++) {
-        C[i] = A[i] * 2.0f + B[i]; // Temporary scalar implementation.
+    int i;
+    __m256 two = _mm256_set1_ps(2.0f);
+
+    for (i = 0; i + 7 < N; i += 8) {
+        __m256 a = _mm256_loadu_ps(&A[i]);
+        __m256 b = _mm256_loadu_ps(&B[i]);
+
+        __m256 result = _mm256_fmadd_ps(a, two, b);
+
+        _mm256_storeu_ps(&C[i], result);
+    }
+
+    for (; i < N; i++) {
+        C[i] = A[i] * 2.0f + B[i];
     }
 }
 
 /* TODO Q2B: Replace the scalar loop with SIMD operations and a scalar tail. */
-void q2_vec(const float *A, const float *B, float *C, int N)
+void q2_vec(const float* A, const float* B, float* C, int N)
 {
-    for (int i = 0; i < N; i++) {
-        C[i] = A[i] * 3.0f + B[i] * 2.0f; // Temporary scalar implementation.
+    int i;
+    __m256 three = _mm256_set1_ps(3.0f);
+    __m256 two = _mm256_set1_ps(2.0f);
+
+    for (i = 0; i + 7 < N; i += 8) {
+        __m256 a = _mm256_loadu_ps(&A[i]);
+        __m256 b = _mm256_loadu_ps(&B[i]);
+
+        __m256 result = _mm256_mul_ps(b, two);
+        result = _mm256_fmadd_ps(a, three, result);
+
+        _mm256_storeu_ps(&C[i], result);
+    }
+
+    for (; i < N; i++) {
+        C[i] = A[i] * 3.0f + B[i] * 2.0f;
     }
 }
-
-/* TODO Q2C: Accumulate products in SIMD registers, reduce, then process the tail. */
-float q3_vec(const float *A, const float *B, int N)
+float q3_vec(const float* A, const float* B, int N)
 {
-    float sum = 0.0f;
-    for (int i = 0; i < N; i++) {
-        sum = sum + A[i] * B[i]; // Temporary scalar implementation.
+    int i;
+    __m256 sum = _mm256_setzero_ps();
+
+    for (i = 0; i + 7 < N; i += 8) {
+        __m256 a = _mm256_loadu_ps(&A[i]);
+        __m256 b = _mm256_loadu_ps(&B[i]);
+
+        sum = _mm256_fmadd_ps(a, b, sum);
     }
-    return sum;
+
+    float values[8];
+    _mm256_storeu_ps(values, sum);
+
+    float total = values[0] + values[1] + values[2] + values[3]
+        + values[4] + values[5] + values[6] + values[7];
+
+    for (; i < N; i++) {
+        total += A[i] * B[i];
+    }
+
+    return total;
 }
