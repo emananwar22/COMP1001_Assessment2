@@ -181,17 +181,22 @@ static void smooth_image(int width, int height)
     int row;
     int col;
 
-    memset(output_image, 0, (size_t)width * (size_t)height);
-
-    for (row = 1; row < height - 1; row++) {
-        for (col = 1; col < width - 1; col++) {
+    for (row = 0; row < height; row++) {
+        for (col = 0; col < width; col++) {
             int sum = 0;
+            int row_offset;
+            int col_offset;
 
-            for (int row_offset = -1; row_offset <= 1; row_offset++) {
-                for (int col_offset = -1; col_offset <= 1; col_offset++) {
-                    int neighbour = (row + row_offset) * width
-                                  + (col + col_offset);
-                    sum += input_image[neighbour];
+            for (row_offset = -1; row_offset <= 1; row_offset++) {
+                for (col_offset = -1; col_offset <= 1; col_offset++) {
+                    int neighbour_row = row + row_offset;
+                    int neighbour_col = col + col_offset;
+
+                    if (neighbour_row >= 0 && neighbour_row < height &&
+                        neighbour_col >= 0 && neighbour_col < width) {
+                        int neighbour = neighbour_row * width + neighbour_col;
+                        sum += input_image[neighbour];
+                    }
                 }
             }
 
