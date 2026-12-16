@@ -1,16 +1,9 @@
-/*
- * COMP1001 Computer Systems - Assessment 2, Question 3 starter code
- *
- * Complete the TODO sections to accept N and Num_Threads from the command
- * line, measure MMM(), and report average execution time and FLOP/s.
- * The supplied Bash script runs the required matrix sizes.
- *
- * Linux compile command: gcc -O3 -fopenmp q3.c -o q3
- */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <omp.h>
+#include <errno.h>
+#include <limits.h>
 
 static void MMM(const float *A, const float *B, float *C, int N)
 {
@@ -36,12 +29,29 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
-    int N = atoi(argv[1]);                 /* Replace with checked parsing. */
-    int Num_Threads = atoi(argv[2]);       /* Replace with checked parsing. */
-    if (N <= 0 || Num_Threads <= 0) {
-        fprintf(stderr, "N and Num_Threads must be positive integers.\n");
+    char* end_N = NULL;
+    char* end_threads = NULL;
+
+    errno = 0;
+    long parsed_N = strtol(argv[1], &end_N, 10);
+
+    if (errno != 0 || end_N == argv[1] || *end_N != '\0' ||
+        parsed_N <= 0 || parsed_N > INT_MAX) {
+        fprintf(stderr, "N must be a positive integer.\n");
         return EXIT_FAILURE;
     }
+
+    errno = 0;
+    long parsed_threads = strtol(argv[2], &end_threads, 10);
+
+    if (errno != 0 || end_threads == argv[2] || *end_threads != '\0' ||
+        parsed_threads <= 0 || parsed_threads > INT_MAX) {
+        fprintf(stderr, "Num_Threads must be a positive integer.\n");
+        return EXIT_FAILURE;
+    }
+
+    int N = (int)parsed_N;
+    int Num_Threads = (int)parsed_threads;
     omp_set_num_threads(Num_Threads);
 
     size_t elements = (size_t)N * (size_t)N;
@@ -66,13 +76,16 @@ int main(int argc, char *argv[])
     /* TODO Q3A/Q3B: Repeat MMM until total measured time is at least 3 s.
        Place omp_get_wtime() immediately before and after each MMM() call.
        Keep allocation, initialisation and printing outside the timed calls. */
-    int repetitions = 1;
+    int repetitions = 0;
     double total_seconds = 0.0;
-    for (int run = 0; run < repetitions; run++) {
+
+    while (total_seconds < 3.0) {
         double start = omp_get_wtime();
         MMM(A, B, C, N);
         double end = omp_get_wtime();
+
         total_seconds += end - start;
+        repetitions++;
     }
 
     double average_seconds = total_seconds / repetitions;
